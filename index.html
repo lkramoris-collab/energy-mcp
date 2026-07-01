@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Energy MCP — Campaign Pipeline</title>
+<style>
+  :root {
+    --bg: #0b1020;
+    --panel: #131a30;
+    --panel-2: #1a2340;
+    --line: #2a3556;
+    --ink: #e8ecf8;
+    --muted: #8a96bd;
+    --volt: #6ff2c0;       /* electric mint — the one bold accent */
+    --volt-dim: #2e6f5c;
+    --warn: #ffd166;
+    --wire: #3a4566;
+    --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: "Segoe UI", system-ui, sans-serif; }
+  body { max-width: 1000px; margin: 0 auto; padding: 32px 24px 80px; }
+
+  header { border-bottom: 1px solid var(--line); padding-bottom: 20px; margin-bottom: 8px; }
+  .kicker { font-family: var(--mono); font-size: 12px; letter-spacing: .18em;
+    text-transform: uppercase; color: var(--volt); margin: 0 0 8px; }
+  h1 { font-size: 30px; line-height: 1.1; margin: 0 0 6px; font-weight: 650; }
+  .sub { color: var(--muted); font-size: 15px; margin: 0; max-width: 60ch; }
+  .live { display: inline-flex; align-items: center; gap: 7px; font-family: var(--mono);
+    font-size: 11px; color: var(--muted); margin-top: 14px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--volt);
+    box-shadow: 0 0 0 0 var(--volt); animation: pulse 2s infinite; }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(111,242,192,.5); }
+    70% { box-shadow: 0 0 0 7px rgba(111,242,192,0); }
+    100% { box-shadow: 0 0 0 0 rgba(111,242,192,0); }
+  }
+
+  .rail { display: flex; gap: 0; margin: 28px 0 26px; }
+  .node { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; position: relative; }
+  .node::after { content: ""; position: absolute; top: 13px; left: 28px; right: -8px;
+    height: 2px; background: var(--line); }
+  .node:last-child::after { display: none; }
+  .num { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--line);
+    display: grid; place-items: center; font-family: var(--mono); font-size: 13px;
+    color: var(--muted); background: var(--bg); z-index: 1; transition: .25s; }
+  .node.done .num { border-color: var(--volt); color: var(--volt); }
+  .node.active .num { border-color: var(--volt); color: var(--bg); background: var(--volt); }
+  .node .label { font-size: 13px; color: var(--muted); }
+  .node.done .label, .node.active .label { color: var(--ink); }
+
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    padding: 22px; margin-bottom: 18px; }
+  .card h2 { font-size: 18px; margin: 0 0 4px; }
+  .card p.note { color: var(--muted); font-size: 14px; margin: 0 0 16px; }
+  .tag { font-family: var(--mono); font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase;
+    padding: 3px 8px; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); }
+  .tag.real { color: var(--volt); border-color: var(--volt-dim); }
+  .tag.mock { color: var(--warn); border-color: #6b5a2a; }
+  .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+  button { font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+    background: var(--volt); color: #06231a; border: none; padding: 11px 18px;
+    border-radius: 9px; transition: .15s; }
+  button:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  button.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+  button.danger { background: var(--warn); color: #2e2410; }
+
+  label.field { font-size: 13px; color: var(--muted); display: inline-flex; align-items: center; gap: 8px; }
+  input[type=number] { font: inherit; background: var(--bg); border: 1px solid var(--line);
+    color: var(--ink); border-radius: 7px; padding: 8px 10px; width: 92px; }
+
+  .out { font-family: var(--mono); font-size: 12.5px; line-height: 1.55; white-space: pre-wrap;
+    background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
+    padding: 14px 16px; margin-top: 14px; color: #cdd6f4; max-height: 360px; overflow: auto; }
+  .out:empty { display: none; }
+  .discovered { font-family: var(--mono); font-size: 11px; color: var(--volt-dim); margin-top: 8px; }
+  .discovered:empty { display: none; }
+
+  .spin { display: inline-block; width: 13px; height: 13px; border: 2px solid var(--line);
+    border-top-color: var(--volt); border-radius: 50%; animation: rot .7s linear infinite;
+    vertical-align: -2px; margin-right: 7px; }
+  @keyframes rot { to { transform: rotate(360deg); } }
+
+  .pills { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  .pill { font-size: 13px; padding: 7px 12px; border-radius: 8px; background: var(--panel-2);
+    border: 1px solid var(--line); cursor: pointer; transition: .15s; }
+  .pill:hover { border-color: var(--volt-dim); }
+  .pill.sel { border-color: var(--volt); color: var(--volt); }
+
+  .foot { color: var(--muted); font-size: 12.5px; text-align: center; margin-top: 30px;
+    font-family: var(--mono); }
+  .disabled-stage { opacity: .45; pointer-events: none; }
+</style>
+</head>
+<body>
+  <header>
+    <p class="kicker">Energy Co · Marketing Ops</p>
+    <h1>Efficiency Campaign Pipeline</h1>
+    <p class="sub">Segment high-consumption customers, personalize their outreach, and
+      push them into the Salesforce journey — each step driven live by the MCP server.</p>
+    <span class="live"><span class="dot"></span> connected to MCP server · tools called over the protocol</span>
+  </header>
+
+  <div class="rail">
+    <div class="node active" id="node1"><div class="num">1</div><div class="label">Segment</div></div>
+    <div class="node" id="node2"><div class="num">2</div><div class="label">Personalize</div></div>
+    <div class="node" id="node3"><div class="num">3</div><div class="label">Send</div></div>
+  </div>
+
+  <!-- STEP 1 -->
+  <section class="card" id="card1">
+    <div class="row" style="justify-content: space-between;">
+      <h2>1 · Segment customers</h2>
+      <span class="tag real">real SQL</span>
+    </div>
+    <p class="note">Find customers whose average electricity reading exceeds the threshold.
+      These are the targets for an efficiency offer.</p>
+    <div class="row">
+      <label class="field">Threshold (kWh)
+        <input type="number" id="threshold" value="500" step="50" min="0" />
+      </label>
+      <button id="btnSegment">Run segmentation</button>
+    </div>
+    <div class="discovered" id="disc1"></div>
+    <div class="out" id="out1"></div>
+  </section>
+
+  <!-- STEP 2 -->
+  <section class="card disabled-stage" id="card2">
+    <div class="row" style="justify-content: space-between;">
+      <h2>2 · Personalize messages</h2>
+      <span class="tag">template · LLM-ready</span>
+    </div>
+    <p class="note">Draft a personalized email + WhatsApp message for a segmented customer.
+      Pick one to preview the copy.</p>
+    <div class="pills" id="pills"></div>
+    <div class="out" id="out2"></div>
+  </section>
+
+  <!-- STEP 3 -->
+  <section class="card disabled-stage" id="card3">
+    <div class="row" style="justify-content: space-between;">
+      <h2>3 · Send to Salesforce journey</h2>
+      <span class="tag mock">SFMC · mocked</span>
+    </div>
+    <p class="note">Enqueue every segmented customer into the Marketing Cloud journey.
+      Dry run drafts only; confirm enqueues to the (mocked) SFMC API. Nothing leaves this machine.</p>
+    <div class="row">
+      <button class="ghost" id="btnDry">Dry run</button>
+      <button class="danger" id="btnSend">Confirm &amp; enqueue</button>
+    </div>
+    <div class="out" id="out3"></div>
+  </section>
+
+  <p class="foot">Every button calls a tool on the MCP server over stdio — segment_high_consumption,
+    draft_message, run_efficiency_campaign. The Salesforce step is a faithful mock.</p>
+
+<script>
+  let segmented = [];   // [{id, name}] parsed from step 1
+
+  function setNode(n, state) {
+    const el = document.getElementById("node" + n);
+    el.classList.remove("active", "done");
+    if (state) el.classList.add(state);
+  }
+  function enableStage(n) {
+    document.getElementById("card" + n).classList.remove("disabled-stage");
+  }
+
+  async function callApi(path, body) {
+    const res = await fetch(path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error("Request failed: " + res.status);
+    return res.json();
+  }
+
+  function spinner(el, msg) { el.innerHTML = '<span class="spin"></span>' + msg; }
+
+  // ---- Step 1: segment ----
+  document.getElementById("btnSegment").addEventListener("click", async () => {
+    const out = document.getElementById("out1");
+    const disc = document.getElementById("disc1");
+    const threshold = parseFloat(document.getElementById("threshold").value || "500");
+    spinner(out, "Calling segment_high_consumption over MCP…");
+    try {
+      const data = await callApi("/api/segment", { threshold });
+      out.textContent = data.result;
+      disc.textContent = "tools discovered on server: " + data.tools_discovered.join(", ");
+
+      // parse "#4 Nordwind Logistik — avg ..." lines into {id, name}
+      segmented = [];
+      data.result.split("\n").forEach(line => {
+        const m = line.match(/^#(\d+)\s+(.+?)\s+—/);
+        if (m) segmented.push({ id: parseInt(m[1]), name: m[2] });
+      });
+
+      buildPills();
+      if (segmented.length) {
+        setNode(1, "done"); setNode(2, "active");
+        enableStage(2); enableStage(3);
+      }
+    } catch (e) {
+      out.textContent = "Error: " + e.message;
+    }
+  });
+
+  // ---- Step 2: draft (pills) ----
+  function buildPills() {
+    const wrap = document.getElementById("pills");
+    wrap.innerHTML = "";
+    segmented.forEach(c => {
+      const p = document.createElement("div");
+      p.className = "pill";
+      p.textContent = c.name;
+      p.addEventListener("click", () => draftFor(c, p));
+      wrap.appendChild(p);
+    });
+  }
+
+  async function draftFor(customer, pill) {
+    document.querySelectorAll(".pill").forEach(p => p.classList.remove("sel"));
+    pill.classList.add("sel");
+    const out = document.getElementById("out2");
+    spinner(out, "Calling draft_message for " + customer.name + "…");
+    try {
+      const data = await callApi("/api/draft", { customer_id: customer.id });
+      out.textContent = data.result;
+      setNode(2, "done"); setNode(3, "active");
+    } catch (e) {
+      out.textContent = "Error: " + e.message;
+    }
+  }
+
+  // ---- Step 3: campaign ----
+  async function runCampaign(confirm) {
+    const out = document.getElementById("out3");
+    const threshold = parseFloat(document.getElementById("threshold").value || "500");
+    spinner(out, confirm ? "Enqueueing to SFMC journey…" : "Dry run — drafting only…");
+    try {
+      const data = await callApi("/api/campaign", { threshold, confirm });
+      out.textContent = data.result;
+      if (confirm) setNode(3, "done");
+    } catch (e) {
+      out.textContent = "Error: " + e.message;
+    }
+  }
+  document.getElementById("btnDry").addEventListener("click", () => runCampaign(false));
+  document.getElementById("btnSend").addEventListener("click", () => runCampaign(true));
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+# Core: needed for the MCP server and all clients
+mcp>=1.0
+
+# Web UI only (app.py / index.html)
+flask>=3.0
