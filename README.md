@@ -1,10 +1,14 @@
 # Energy Company MCP — Demo Project
 
 A self-contained demo of the **Model Context Protocol (MCP)**, built around a
-fictional energy company. It shows how a single MCP **server** can expose a
-company's data and actions as reusable **tools**, and how any **client** —
-a script, an interactive console, or an LLM — can discover and drive those
-tools through one consistent interface.
+fictional energy company. It shows all three MCP primitives in one server:
+
+- **Tools** — active functions a client calls to do things (query data, run a campaign)
+- **Resources** — passive read-only data items a client can browse and fetch (customer profiles, tariffs, reports)
+- **Prompt Templates** — predefined, parameterised conversation starters that an LLM client can discover and use to kick off structured tasks
+
+Any **client** — a script, an interactive console, or an LLM — can connect,
+discover all three primitive types, and drive them through one consistent interface.
 
 The demo runs entirely on a local machine. No cloud accounts, no API keys,
 no internet access required. A marketing campaign at the end shows the whole
@@ -74,7 +78,9 @@ invoices. Money is in euros (€), consumption in kWh.
 
 ---
 
-## The tools the server exposes
+## MCP primitives exposed by the server
+
+### Tools — active, perform actions or queries
 
 **Data tools**
 - `list_customers(account_type)` — browse customers, optionally filtered.
@@ -85,6 +91,8 @@ invoices. Money is in euros (€), consumption in kWh.
 - `run_query(sql)` — **read-only** free-form SQL. Rejects anything that isn't a
   single `SELECT`; this is the server acting as the safety layer between an
   untrusted caller and the database.
+- `get_consents(customer_id)` — channel opt-in flags for one customer.
+- `segment_by_consent(channel)` — customers who have opted in to a given channel.
 
 **Campaign tools**
 - `segment_high_consumption(threshold_kwh)` — customers whose average electricity
@@ -93,6 +101,35 @@ invoices. Money is in euros (€), consumption in kWh.
 - `run_efficiency_campaign(threshold_kwh, confirm)` — the full pipeline: segment,
   draft, and enqueue to the SFMC journey. With `confirm=false` it does a **dry run**
   (drafts only, nothing enqueued) — a guardrail against accidental mass-sends.
+
+### Resources — passive, read-only data a client can browse and fetch
+
+Resources are a distinct MCP primitive from tools. A tool *does* something; a
+resource *is* something — a named data item with a stable URI that clients can
+list and read, like a file in a filesystem. Resources are ideal for reference data
+that callers want to inspect or cache without triggering side effects.
+
+- `energy://customers/{id}` *(parametrised template)* — full customer profile as
+  JSON, including their meters. Replace `{id}` with a numeric customer id.
+- `energy://tariffs` — current tariff catalogue (all pricing plans with rates and
+  standing charges). Read once, cache; it doesn't change at runtime.
+- `energy://report/unpaid` — live snapshot of all unpaid invoices, sorted by amount
+  descending. Re-fetched on every read, suitable for a monitoring dashboard.
+
+### Prompt Templates — predefined conversation starters with parameters
+
+Prompt templates are the third MCP primitive. They are reusable, parameterised
+prompts that an MCP client can discover and surface to the user (typically as a
+small form). When the user fills in the parameters and submits, the template fetches
+live data from the database, builds a rich, data-filled prompt, and injects it into
+the LLM's context — turning what would be a copy-paste task into a single click.
+
+- `efficiency_campaign_brief(customer_id)` — briefs an LLM to plan an energy-efficiency
+  campaign for one customer. Embeds live consumption data in the prompt.
+- `invoice_chaser(invoice_id)` — asks an LLM to draft a polite payment-reminder email
+  for one unpaid invoice. Includes the customer name, amount, and billing period.
+- `consumption_analysis(customer_id, start_date, end_date)` — asks an LLM to analyse
+  a customer's usage trends over a date window. Embeds all raw readings in the prompt.
 
 ---
 

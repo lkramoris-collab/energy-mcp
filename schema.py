@@ -12,7 +12,7 @@ conn = sqlite3.connect("energy.db")
 cur = conn.cursor()
 
 # Drop existing tables so re-running gives a clean slate
-for table in ["invoices", "readings", "tariffs", "meters", "customers"]:
+for table in ["consents", "invoices", "readings", "tariffs", "meters", "customers"]:
     cur.execute(f"DROP TABLE IF EXISTS {table}")
 
 # 1. Customers
@@ -75,6 +75,22 @@ CREATE TABLE invoices (
 )
 """)
 
+# 6. Consents — one row per customer per channel; marketing opt-in state.
+#    Storing consent as its own table (rather than columns on customers)
+#    mirrors real consent systems: each grant/withdrawal is auditable and
+#    carries a timestamp.
+cur.execute("""
+CREATE TABLE consents (
+    id            INTEGER PRIMARY KEY,
+    customer_id   INTEGER NOT NULL,
+    channel       TEXT CHECK(channel IN
+                    ('email', 'sms_rcs', 'whatsapp', 'push', 'inbox', 'inapp')),
+    opted_in      INTEGER CHECK(opted_in IN (0, 1)),   -- 1 = consented
+    updated_at    TEXT,
+    FOREIGN KEY (customer_id) REFERENCES customers(id)
+)
+""")
+
 conn.commit()
 conn.close()
-print("Created energy.db with 5 tables: customers, meters, readings, tariffs, invoices")
+print("Created energy.db with 6 tables: customers, meters, readings, tariffs, invoices, consents")

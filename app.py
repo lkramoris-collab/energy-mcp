@@ -53,26 +53,54 @@ def index():
     return send_from_directory(".", "index.html")
 
 
+@app.route("/api/campaigns", methods=["GET"])
+def api_campaigns():
+    data = call_tool("list_campaigns", {})
+    return jsonify(data)
+
+
 @app.route("/api/segment", methods=["POST"])
 def api_segment():
+    campaign_name = request.json.get("campaign", "efficiency")
     threshold = float(request.json.get("threshold", 500))
-    data = call_tool("segment_high_consumption", {"threshold_kwh": threshold})
+    min_total = float(request.json.get("min_total_eur", 0))
+    if campaign_name == "collections":
+        data = call_tool("segment_unpaid", {"min_total_eur": min_total})
+    elif campaign_name == "dual_fuel":
+        data = call_tool("segment_dual_fuel_upsell", {})
+    else:
+        data = call_tool("segment_high_consumption", {"threshold_kwh": threshold})
     return jsonify(data)
 
 
 @app.route("/api/draft", methods=["POST"])
 def api_draft():
     customer_id = int(request.json.get("customer_id"))
-    data = call_tool("draft_message", {"customer_id": customer_id})
+    campaign_name = request.json.get("campaign", "efficiency")
+    data = call_tool("draft_message",
+                     {"customer_id": customer_id, "campaign_name": campaign_name})
+    return jsonify(data)
+
+
+@app.route("/api/consents", methods=["POST"])
+def api_consents():
+    customer_id = int(request.json.get("customer_id"))
+    data = call_tool("get_consents", {"customer_id": customer_id})
     return jsonify(data)
 
 
 @app.route("/api/campaign", methods=["POST"])
 def api_campaign():
+    campaign_name = request.json.get("campaign", "efficiency")
     threshold = float(request.json.get("threshold", 500))
+    min_total = float(request.json.get("min_total_eur", 0))
     confirm = bool(request.json.get("confirm", False))
-    data = call_tool("run_efficiency_campaign",
-                     {"threshold_kwh": threshold, "confirm": confirm})
+    data = call_tool("run_campaign", {
+        "name": campaign_name,
+        "threshold_kwh": threshold,
+        "min_total_eur": min_total,
+        "confirm": confirm,
+    })
     return jsonify(data)
 
 
